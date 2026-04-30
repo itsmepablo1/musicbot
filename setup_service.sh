@@ -1,41 +1,39 @@
 #!/bin/bash
 # ============================================================
 # setup_service.sh — Install bot sebagai systemd service
-# Jalankan SEKALI di VPS setelah deploy.sh
+# Jalankan setelah deploy.sh
 # ============================================================
-# Cara pakai:
-#   chmod +x setup_service.sh
-#   ./setup_service.sh
 
 set -e
 
 BOT_DIR="$(pwd)"
 SERVICE_NAME="musicbot"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
-PYTHON_PATH=$(which python3)
+PYTHON_PATH="$BOT_DIR/venv/bin/python3"
 
 echo "========================================"
 echo "  Bot Music — Systemd Service Setup"
 echo "========================================"
 echo ""
+
+# Cek venv
+if [ ! -f "$PYTHON_PATH" ]; then
+    echo "[ERR] venv belum dibuat! Jalankan dulu: ./deploy.sh"
+    exit 1
+fi
+
+# Cek .env
+if [ ! -f "$BOT_DIR/.env" ]; then
+    echo "[ERR] File .env belum ada! Jalankan: cp .env.example .env && nano .env"
+    exit 1
+fi
+
 echo "[*] Bot directory : $BOT_DIR"
 echo "[*] Python path   : $PYTHON_PATH"
 echo ""
 
-# Pastikan .env sudah ada dan terisi
-if [ ! -f "$BOT_DIR/.env" ]; then
-    echo "[ERR] File .env belum ada!"
-    echo "      Jalankan dulu: cp .env.example .env && nano .env"
-    exit 1
-fi
-
-if grep -q "SESSION_STRING=$" "$BOT_DIR/.env" || ! grep -q "SESSION_STRING=" "$BOT_DIR/.env"; then
-    echo "[WARN] SESSION_STRING kosong di .env!"
-    echo "       Isi dulu: nano .env"
-fi
-
-# Buat file service dengan path dinamis
-echo "[*] Membuat service file: $SERVICE_FILE"
+# Buat service file
+echo "[*] Membuat: $SERVICE_FILE"
 cat > "$SERVICE_FILE" <<EOF
 [Unit]
 Description=Telegram Music Bot
@@ -58,7 +56,7 @@ EnvironmentFile=$BOT_DIR/.env
 WantedBy=multi-user.target
 EOF
 
-echo "[*] Reload systemd daemon..."
+echo "[*] Reload systemd..."
 systemctl daemon-reload
 
 echo "[*] Enable service (auto-start saat reboot)..."
@@ -67,23 +65,21 @@ systemctl enable "$SERVICE_NAME"
 echo "[*] Start service..."
 systemctl start "$SERVICE_NAME"
 
-sleep 2
+sleep 3
 
-# Cek status
 STATUS=$(systemctl is-active "$SERVICE_NAME")
 echo ""
 echo "========================================"
 if [ "$STATUS" = "active" ]; then
-    echo "[OK] Bot berjalan sebagai systemd service!"
+    echo "[OK] Bot AKTIF sebagai systemd service!"
     echo ""
-    echo "  Perintah yang berguna:"
-    echo "  systemctl status $SERVICE_NAME   — cek status"
-    echo "  systemctl restart $SERVICE_NAME  — restart bot"
-    echo "  systemctl stop $SERVICE_NAME     — stop bot"
-    echo "  journalctl -u $SERVICE_NAME -f   — lihat log live"
-    echo "  journalctl -u $SERVICE_NAME -n 50 — 50 baris log terakhir"
+    echo "  Perintah penting:"
+    echo "  ./run.sh              — restart + pull terbaru"
+    echo "  ./run.sh stop         — stop bot"
+    echo "  ./run.sh status       — cek status"
+    echo "  ./run.sh log          — lihat log live"
 else
     echo "[ERR] Service status: $STATUS"
-    echo "      Cek error: journalctl -u $SERVICE_NAME -n 30"
+    echo "      Lihat error: journalctl -u $SERVICE_NAME -n 30"
 fi
 echo "========================================"
