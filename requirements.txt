@@ -1,0 +1,8 @@
+pyrofork
+tgcrypto
+py-tgcalls>=1.0.0
+yt-dlp
+python-dotenv
+aiohttp
+aiofiles
+Pillow

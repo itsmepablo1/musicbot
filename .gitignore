@@ -1,0 +1,35 @@
+# ─── Secrets (JANGAN pernah push ke Git!) ───
+.env
+*.session
+*.session-journal
+session_temp.session
+music_userbot.session
+music_bot.session
+
+# ─── Python ───
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+venv/
+env/
+.venv/
+
+# ─── OS ───
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ─── Logs ───
+*.log
+logs/
+
+# ─── IDE ───
+.vscode/
+.idea/
+*.swp
