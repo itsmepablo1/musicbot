@@ -1,64 +1,90 @@
 #!/bin/bash
 # ============================================================
-# run.sh — Jalankan / Restart bot di VPS menggunakan screen
+# run.sh — Kelola bot (otomatis pilih systemd atau screen)
 # ============================================================
 # Cara pakai:
-#   ./run.sh          → start / restart bot
-#   ./run.sh stop     → stop bot
-#   ./run.sh log      → lihat log realtime
-#   ./run.sh status   → cek status bot
+#   ./run.sh              → start / restart bot
+#   ./run.sh stop         → stop bot
+#   ./run.sh restart      → restart bot
+#   ./run.sh log          → lihat log realtime
+#   ./run.sh status       → cek status
 
-SESSION_NAME="musicbot"
+SERVICE_NAME="musicbot"
 
-start_bot() {
-    echo "[*] Stopping old session (if any)..."
-    screen -S "$SESSION_NAME" -X quit 2>/dev/null || true
-    sleep 1
-
-    echo "[*] Pulling latest code from Git..."
-    git pull origin main 2>/dev/null || git pull origin master 2>/dev/null || echo "[!] Git pull skipped."
-
-    echo "[*] Starting bot in screen session: $SESSION_NAME"
-    screen -dmS "$SESSION_NAME" bash -c "
-        echo '--- Bot started at: '\$(date) '---';
-        python3 main.py 2>&1 | tee -a bot.log;
-        echo '--- Bot exited at: '\$(date) '---';
-        exec bash
-    "
-    sleep 2
-
-    if screen -list | grep -q "$SESSION_NAME"; then
-        echo "[OK] Bot berjalan! Screen session: $SESSION_NAME"
-        echo ""
-        echo "  Lihat log  : ./run.sh log"
-        echo "  Stop bot   : ./run.sh stop"
-        echo "  Detach     : Ctrl+A lalu D"
-    else
-        echo "[ERR] Bot gagal start. Cek log: cat bot.log"
-    fi
+# Cek apakah systemd service sudah terpasang
+is_service_installed() {
+    systemctl list-unit-files 2>/dev/null | grep -q "^${SERVICE_NAME}.service"
 }
 
-stop_bot() {
-    echo "[*] Stopping bot..."
-    screen -S "$SESSION_NAME" -X quit 2>/dev/null && echo "[OK] Bot dihentikan." || echo "[!] Bot tidak sedang berjalan."
+# ── Mode SYSTEMD ──────────────────────────────────────────
+run_systemd() {
+    case "$1" in
+        stop)
+            echo "[*] Stopping service..."
+            systemctl stop "$SERVICE_NAME" && echo "[OK] Bot dihentikan." || echo "[ERR] Gagal stop."
+            ;;
+        restart)
+            echo "[*] Pulling latest code..."
+            git pull origin main 2>/dev/null || git pull origin master 2>/dev/null || true
+            echo "[*] Restarting service..."
+            systemctl restart "$SERVICE_NAME"
+            sleep 2
+            systemctl is-active "$SERVICE_NAME" > /dev/null && echo "[OK] Bot di-restart!" || echo "[ERR] Restart gagal."
+            ;;
+        log)
+            echo "[*] Log realtime (Ctrl+C untuk keluar)..."
+            journalctl -u "$SERVICE_NAME" -f
+            ;;
+        status)
+            systemctl status "$SERVICE_NAME" --no-pager
+            ;;
+        *)
+            # Default: pull + restart
+            echo "[*] Pulling latest code from Git..."
+            git pull origin main 2>/dev/null || git pull origin master 2>/dev/null || true
+            echo "[*] Restarting service..."
+            systemctl restart "$SERVICE_NAME"
+            sleep 2
+            STATUS=$(systemctl is-active "$SERVICE_NAME")
+            if [ "$STATUS" = "active" ]; then
+                echo "[OK] Bot berjalan via systemd!"
+                echo "     Log: journalctl -u $SERVICE_NAME -f"
+            else
+                echo "[ERR] Bot gagal start. Cek: journalctl -u $SERVICE_NAME -n 30"
+            fi
+            ;;
+    esac
 }
 
-show_log() {
-    echo "[*] Menampilkan log (Ctrl+C untuk keluar)..."
-    screen -S "$SESSION_NAME" -r 2>/dev/null || tail -f bot.log
+# ── Mode SCREEN (fallback jika systemd belum setup) ────────
+run_screen() {
+    SCREEN_NAME="musicbot"
+    case "$1" in
+        stop)
+            screen -S "$SCREEN_NAME" -X quit 2>/dev/null && echo "[OK] Bot dihentikan." || echo "[!] Bot tidak berjalan."
+            ;;
+        log)
+            screen -S "$SCREEN_NAME" -r 2>/dev/null || tail -f bot.log
+            ;;
+        status)
+            screen -list | grep -q "$SCREEN_NAME" && echo "[ON] Bot berjalan (screen)" || echo "[OFF] Bot tidak berjalan"
+            ;;
+        *)
+            screen -S "$SCREEN_NAME" -X quit 2>/dev/null || true
+            sleep 1
+            git pull origin main 2>/dev/null || git pull origin master 2>/dev/null || true
+            screen -dmS "$SCREEN_NAME" bash -c "python3 main.py 2>&1 | tee -a bot.log; exec bash"
+            sleep 2
+            screen -list | grep -q "$SCREEN_NAME" && echo "[OK] Bot berjalan via screen!" || echo "[ERR] Gagal start."
+            ;;
+    esac
 }
 
-show_status() {
-    if screen -list | grep -q "$SESSION_NAME"; then
-        echo "[ON]  Bot sedang berjalan (screen: $SESSION_NAME)"
-    else
-        echo "[OFF] Bot tidak berjalan"
-    fi
-}
-
-case "$1" in
-    stop)   stop_bot ;;
-    log)    show_log ;;
-    status) show_status ;;
-    *)      start_bot ;;
-esac
+# ── Entry point ────────────────────────────────────────────
+if is_service_installed; then
+    echo "[*] Mode: systemd service"
+    run_systemd "$1"
+else
+    echo "[*] Mode: screen (belum setup systemd, jalankan ./setup_service.sh)"
+    run_screen "$1"
+fi

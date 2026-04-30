@@ -1,0 +1,21 @@
+[Unit]
+Description=Telegram Music Bot
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/botmusic
+ExecStart=/usr/bin/python3 /root/botmusic/main.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=musicbot
+
+# Env file (isi kredensial di sini)
+EnvironmentFile=/root/botmusic/.env
+
+[Install]
+WantedBy=multi-user.target
